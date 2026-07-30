@@ -1,36 +1,39 @@
-# Disney Wait Board（リアルタイム版）
+# Disney Wait Board — 公開Web版
 
-東京ディズニーランド／東京ディズニーシーのアトラクション待ち時間を一覧表示する個人向けWebアプリです。
+東京ディズニーランド／東京ディズニーシーの待ち時間をスマートフォン向けに一覧表示する非公式Webアプリです。
 
-## Windowsでの起動
+## データ
+- Queue-Times.com Real Time API
+- 東京ディズニーランド: park ID 274
+- 東京ディズニーシー: park ID 275
+- Queue-Times.com側のデータ更新目安: 5分
 
-1. このフォルダをPCに保存します。
-2. `start_windows.bat` をダブルクリックします。
-3. ブラウザで `http://localhost:8000` が開きます。
-4. 終了するときは黒い画面を選び、Ctrl+C を押します。
+## Renderで公開する手順
+1. このフォルダ一式をGitHubのリポジトリへアップロードします。
+2. Renderにログインし、`New` → `Blueprint` または `Web Service` を選びます。
+3. GitHubのリポジトリを接続します。
+4. `render.yaml` を使う場合はBlueprintとして作成します。
+5. Web Serviceとして手入力する場合:
+   - Runtime: Python 3
+   - Build Command: 空欄
+   - Start Command: `python server.py`
+   - Health Check Path: `/healthz`
+   - Instance Type: Free（試用向け）
+6. デプロイ完了後、`https://xxxx.onrender.com` のURLが発行されます。
 
-Python 3 がPCに必要です。追加のPythonライブラリは不要です。
+## ローカル起動
+Windowsでは `start_windows.bat`、またはコマンドラインから:
 
-## 機能
+    python server.py
 
-- 東京ディズニーランド / 東京ディズニーシー切替
-- 現在の待ち時間を一覧表示
-- 約5分ごとに自動更新
-- 手動更新
-- 待ち時間の短い順 / 長い順 / 名前順
-- アトラクション検索
-- 運営中 / 休止表示
-- 日本語名が登録済みの主要アトラクションは日本語表示
+`http://localhost:8000` を開きます。
 
-## データソース
-
-Queue-Times.com Real Time API を利用しています。
-- Tokyo Disneyland: park ID 274
-- Tokyo DisneySea: park ID 275
-- API提供元の案内ではリアルタイムデータは約5分ごとに更新されます。
-
-利用条件に従い、Web画面には「Powered by Queue-Times.com」を表示しています。
+## 公開版の安全面
+- `/` と `/index.html` と `/api/waits` と `/healthz` 以外は404にしています。
+- `server.py` やREADMEなどをWeb経由で直接取得できないようにしています。
+- API取得結果はサーバー側で120秒キャッシュします。
 
 ## 注意
-
-これは非公式ツールで、株式会社オリエンタルランドおよびDisney公式とは関係ありません。待ち時間は参考値です。パーク内では東京ディズニーリゾート公式アプリ・現地表示も確認してください。
+- 非公式アプリです。実際の運営状況は東京ディズニーリゾート公式アプリ・現地案内を最終確認してください。
+- Queue-Times.com API利用条件に従い、アプリ内に `Powered by Queue-Times.com` のリンク表示が必要です。
+- Render Free Web Serviceは一定時間アクセスがないと休止し、次回アクセス時に起動待ちが発生することがあります。

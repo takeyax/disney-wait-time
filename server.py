@@ -3,20 +3,21 @@ import json
 import os
 import time
 import urllib.request
-import urllib.error
-from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent
+INDEX = ROOT / "index.html"
 CACHE = {"at": 0, "data": None}
-CACHE_SECONDS = 60
+CACHE_SECONDS = 120
 PARKS = {"land": 274, "sea": 275}
 
 
 def fetch_park(park_id):
     url = f"https://queue-times.com/parks/{park_id}/queue_times.json"
     req = urllib.request.Request(url, headers={
-        "User-Agent": "DisneyWaitBoard/1.0 (personal-use wait time viewer)",
+        "User-Agent": "DisneyWaitBoard/1.1 (+public wait time viewer)",
         "Accept": "application/json",
     })
     with urllib.request.urlopen(req, timeout=15) as res:
@@ -34,8 +35,11 @@ def fetch_park(park_id):
             })
     for ride in raw.get("rides", []):
         rides.append({
-            "id": ride.get("id"), "name": ride.get("name", ""), "area": "",
-            "is_open": bool(ride.get("is_open")), "wait_time": ride.get("wait_time", 0),
+            "id": ride.get("id"),
+            "name": ride.get("name", ""),
+            "area": "",
+            "is_open": bool(ride.get("is_open")),
+            "wait_time": ride.get("wait_time", 0),
             "last_updated": ride.get("last_updated"),
         })
     return rides
@@ -51,25 +55,52 @@ def get_waits():
     return data
 
 
-class Handler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=str(ROOT), **kwargs)
+class Handler(BaseHTTPRequestHandler):
+    def send_common_headers(self, content_type, length=None, cache_control="no-store"):
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", cache_control)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        if length is not None:
+            self.send_header("Content-Length", str(length))
 
     def do_GET(self):
-        if self.path.split("?", 1)[0] == "/api/waits":
+        path = urlparse(self.path).path
+
+        if path in ("/", "/index.html"):
+            try:
+                payload = INDEX.read_bytes()
+                self.send_response(200)
+                self.send_common_headers("text/html; charset=utf-8", len(payload), "public, max-age=300")
+                self.end_headers()
+                self.wfile.write(payload)
+            except OSError:
+                self.send_error(500)
+            return
+
+        if path == "/api/waits":
             try:
                 payload = json.dumps(get_waits(), ensure_ascii=False).encode("utf-8")
                 self.send_response(200)
             except Exception as e:
-                payload = json.dumps({"error": str(e)}, ensure_ascii=False).encode("utf-8")
+                payload = json.dumps({"error": "wait-time upstream unavailable", "detail": str(e)}, ensure_ascii=False).encode("utf-8")
                 self.send_response(502)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(payload)))
+            self.send_common_headers("application/json; charset=utf-8", len(payload))
             self.end_headers()
             self.wfile.write(payload)
             return
-        return super().do_GET()
+
+        if path == "/healthz":
+            payload = b"ok"
+            self.send_response(200)
+            self.send_common_headers("text/plain; charset=utf-8", len(payload), "no-store")
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        self.send_error(404)
 
     def log_message(self, fmt, *args):
         print("[%s] %s" % (self.log_date_time_string(), fmt % args))
@@ -77,6 +108,5 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
-    print(f"Disney Wait Board: http://localhost:{port}")
-    print("終了するには Ctrl+C を押してください。")
-    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    print(f"Disney Wait Board listening on 0.0.0.0:{port}")
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
