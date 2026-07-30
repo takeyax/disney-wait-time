@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="theme-color" content="#0d47a1" />
+<title>Disney Wait Board | 東京ディズニー待ち時間</title>
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--text:#172033;--muted:#687386;--line:#e2e7ef;--accent:#0d47a1;--accent2:#1976d2;--ok:#14833b;--warn:#b56a00;--bad:#c62828;--closed:#727b88}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans JP",sans-serif;background:var(--bg);color:var(--text)}
+header{position:sticky;top:0;z-index:10;background:rgba(244,247,251,.97);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.wrap{max-width:1040px;margin:auto}.head{padding:16px 18px 12px}.titleRow{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+h1{font-size:23px;margin:0}.sub,.stamp,.note{font-size:12px;color:var(--muted)}.stamp{text-align:right}.liveDot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#28a745;margin-right:6px;box-shadow:0 0 0 3px rgba(40,167,69,.13)}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}button,select,input{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 12px;font-size:14px;color:var(--text)}button{cursor:pointer}button.active{background:var(--accent);color:#fff;border-color:var(--accent)}button:disabled{opacity:.55;cursor:not-allowed}input{flex:1;min-width:160px}
+.summary{display:flex;gap:8px;flex-wrap:wrap;padding:0 18px 12px}.pill{font-size:12px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 10px}.pill b{font-size:14px}
+main{padding:16px 18px 28px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(285px,1fr));gap:11px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:0 3px 12px rgba(20,30,50,.035)}
+.cardTop{display:flex;justify-content:space-between;gap:12px}.name{font-weight:750;line-height:1.45}.meta{font-size:12px;color:var(--muted);margin-top:4px}.wait{font-size:31px;font-weight:850;margin-top:11px}.wait small{font-size:14px;font-weight:650}.low{color:var(--ok)}.mid{color:var(--warn)}.high{color:var(--bad)}
+.status{display:inline-block;margin-top:7px;padding:4px 8px;border-radius:999px;font-size:11px;background:#eaf3ff;color:#245a9d}.status.closed{background:#f0f1f3;color:var(--closed)}.updatedRide{font-size:10px;color:var(--muted);margin-top:8px}
+.banner{display:none;margin-bottom:12px;padding:12px 14px;border-radius:12px;background:#fff4e5;border:1px solid #ffd9a3;color:#7b4a00;font-size:13px}.loading{padding:40px 10px;text-align:center;color:var(--muted)}
+footer{max-width:1040px;margin:auto;padding:0 18px 30px;color:var(--muted);font-size:12px;line-height:1.7}footer a{color:var(--accent2)}
+@media(max-width:540px){h1{font-size:20px}.stamp{width:100%;text-align:left}.controls button,.controls select{flex:1}.wait{font-size:28px}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap head">
+    <div class="titleRow">
+      <div><h1>Disney Wait Board</h1><div class="sub">東京ディズニーランド / 東京ディズニーシー 待ち時間一覧</div></div>
+      <div id="updated" class="stamp"><span class="liveDot"></span>接続中…</div>
+    </div>
+    <div class="controls">
+      <button id="landBtn" class="active">ランド</button>
+      <button id="seaBtn">シー</button>
+      <select id="sort"><option value="waitAsc">待ち時間が短い順</option><option value="waitDesc">待ち時間が長い順</option><option value="name">名前順</option></select>
+      <input id="q" placeholder="アトラクション検索" aria-label="アトラクション検索" />
+      <button id="refresh">今すぐ更新</button>
+    </div>
+  </div>
+  <div class="wrap summary" id="summary"></div>
+</header>
+<main><div class="wrap"><div id="banner" class="banner"></div><div id="list" class="grid"><div class="loading">待ち時間を取得しています…</div></div></div></main>
+<footer>
+  待ち時間データは約5分ごとに更新されます。表示値は現地の状況変化により実際の待ち時間と異なる場合があります。最終判断は東京ディズニーリゾート公式アプリ・現地案内をご確認ください。<br>
+  <strong>Powered by <a href="https://queue-times.com/" target="_blank" rel="noopener">Queue-Times.com</a></strong> / 非公式ツールです。東京ディズニーリゾートを運営する株式会社オリエンタルランドとは関係ありません。
+</footer>
+<script>
+const JAPANESE_NAMES = {
+  "Enchanted Tale of Beauty and the Beast":"美女と野獣『魔法のものがたり』",
+  "The Happy Ride with Baymax":"ベイマックスのハッピーライド",
+  "Pooh's Hunny Hunt":"プーさんのハニーハント",
+  "Haunted Mansion":"ホーンテッドマンション",
+  "Jungle Cruise: Wildlife Expeditions":"ジャングルクルーズ：ワイルドライフ・エクスペディション",
+  "Pirates of the Caribbean":"カリブの海賊",
+  "Big Thunder Mountain":"ビッグサンダー・マウンテン",
+  "Splash Mountain":"スプラッシュ・マウンテン",
+  "Monsters, Inc. Ride & Go Seek!":"モンスターズ・インク“ライド＆ゴーシーク！”",
+  "Peter Pan's Flight":"ピーターパン空の旅",
+  "Star Tours: The Adventures Continue":"スター・ツアーズ：ザ・アドベンチャーズ・コンティニュー",
+  "Dumbo The Flying Elephant":"空飛ぶダンボ",
+  "Roger Rabbit's Car Toon Spin":"ロジャーラビットのカートゥーンスピン",
+  "Snow White's Adventures":"白雪姫と七人のこびと",
+  "Pinocchio's Daring Journey":"ピノキオの冒険旅行",
+  "Alice's Tea Party":"アリスのティーパーティー",
+  "Castle Carrousel":"キャッスルカルーセル",
+  "Mickey's PhilharMagic":"ミッキーのフィルハーマジック",
+  "Western River Railroad":"ウエスタンリバー鉄道",
+  "Mark Twain Riverboat":"蒸気船マークトウェイン号",
+  "Stitch Encounter":"スティッチ・エンカウンター",
+  "Journey to the Center of the Earth":"センター・オブ・ジ・アース",
+  "Anna and Elsa's Frozen Journey":"アナとエルサのフローズンジャーニー",
+  "Soaring: Fantastic Flight":"ソアリン：ファンタスティック・フライト",
+  "Toy Story Mania!":"トイ・ストーリー・マニア！",
+  "Tower of Terror":"タワー・オブ・テラー",
+  "Rapunzel's Lantern Festival":"ラプンツェルのランタンフェスティバル",
+  "Raging Spirits":"レイジングスピリッツ",
+  "Peter Pan's Never Land Adventure":"ピーターパンのネバーランドアドベンチャー",
+  "Fairy Tinker Bell's Busy Buggies":"フェアリー・ティンカーベルのビジーバギー",
+  "Nemo & Friends SeaRider":"ニモ＆フレンズ・シーライダー",
+  "20,000 Leagues Under the Sea":"海底2万マイル",
+  "Aquatopia":"アクアトピア",
+  "Indiana Jones Adventure: Temple of the Crystal Skull":"インディ・ジョーンズ・アドベンチャー：クリスタルスカルの魔宮"
+};
+let park='land';
+let data={land:[],sea:[]};
+let sourceUpdated=null;
+const $=s=>document.querySelector(s);
+function jp(name){return JAPANESE_NAMES[name] || name}
+function cls(w){if(w==null)return '';if(w<=20)return 'low';if(w<=50)return 'mid';return 'high'}
+function formatRideTime(iso){if(!iso)return '';try{return new Date(iso).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})}catch{return ''}}
+function render(){
+  let arr=[...(data[park]||[])];
+  const query=$('#q').value.trim().toLowerCase();
+  if(query)arr=arr.filter(x=>jp(x.name).toLowerCase().includes(query)||x.name.toLowerCase().includes(query)||(x.area||'').toLowerCase().includes(query));
+  const sort=$('#sort').value;
+  arr.sort((a,b)=>{if(sort==='name')return jp(a.name).localeCompare(jp(b.name),'ja');const aw=a.is_open?a.wait_time:99999,bw=b.is_open?b.wait_time:99999;return sort==='waitDesc'?(b.is_open?b.wait_time:-1)-(a.is_open?a.wait_time:-1):aw-bw});
+  const open=(data[park]||[]).filter(x=>x.is_open); const withWait=open.filter(x=>Number.isFinite(x.wait_time));
+  const avg=withWait.length?Math.round(withWait.reduce((s,x)=>s+x.wait_time,0)/withWait.length):0;
+  $('#summary').innerHTML=`<span class="pill">表示 <b>${arr.length}</b>件</span><span class="pill">運営中 <b>${open.length}</b>件</span><span class="pill">平均 <b>${avg}</b>分</span>`;
+  if(!arr.length){$('#list').innerHTML='<div class="loading">該当するアトラクションがありません。</div>';return}
+  $('#list').innerHTML=arr.map(x=>{
+    const open=x.is_open;
+    const wait=open && Number.isFinite(x.wait_time)?x.wait_time:null;
+    const label=open?(wait===0?'運営中（時間表示なし）':'運営中'):'休止・クローズ';
+    return `<article class="card"><div class="cardTop"><div><div class="name">${escapeHtml(jp(x.name))}</div><div class="meta">${escapeHtml(x.area||'')}</div></div></div><div class="wait ${cls(wait)}">${wait==null?'—':`${wait}<small> 分</small>`}</div><span class="status ${open?'':'closed'}">${label}</span>${x.last_updated?`<div class="updatedRide">データ更新 ${formatRideTime(x.last_updated)}</div>`:''}</article>`;
+  }).join('');
+}
+function escapeHtml(s){return String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
+async function load(){
+  $('#refresh').disabled=true; $('#banner').style.display='none';
+  try{
+    const r=await fetch('/api/waits',{cache:'no-store'});
+    if(!r.ok)throw new Error(`HTTP ${r.status}`);
+    const j=await r.json();
+    if(!j.land||!j.sea)throw new Error('データ形式が不正です');
+    data=j; sourceUpdated=j.fetched_at||new Date().toISOString();
+    $('#updated').innerHTML=`<span class="liveDot"></span>取得 ${new Date(sourceUpdated).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
+    render();
+  }catch(e){
+    $('#updated').textContent='取得エラー';
+    $('#banner').textContent='待ち時間を取得できませんでした。インターネット接続を確認して「今すぐ更新」を押してください。詳細: '+e.message;
+    $('#banner').style.display='block';
+    if(!(data[park]||[]).length)$('#list').innerHTML='<div class="loading">データを取得できませんでした。</div>';
+  }finally{$('#refresh').disabled=false}
+}
+$('#landBtn').onclick=()=>{park='land';$('#landBtn').classList.add('active');$('#seaBtn').classList.remove('active');render()};
+$('#seaBtn').onclick=()=>{park='sea';$('#seaBtn').classList.add('active');$('#landBtn').classList.remove('active');render()};
+$('#sort').onchange=render;$('#q').oninput=render;$('#refresh').onclick=load;
+load(); setInterval(load,300000);
+</script>
+</body></html>
